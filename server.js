@@ -5,7 +5,11 @@ import { z } from "zod";
 
 const app = express();
 const PORT = process.env.PORT || 8080;
-const BEARER_TOKEN = process.env.BEARER_TOKEN || "my-secret-token-123";
+const BEARER_TOKEN = process.env.BEARER_TOKEN;
+
+if (!BEARER_TOKEN) {
+  throw new Error("BEARER_TOKEN environment variable is required");
+}
 
 app.use(express.json());
 
@@ -14,14 +18,16 @@ function authMiddleware(req, res, next) {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Missing or invalid Authorization header" });
   }
-  const token = authHeader.split(" ")[1];
+
+  const token = authHeader.slice("Bearer ".length);
   if (token !== BEARER_TOKEN) {
     return res.status(403).json({ error: "Invalid bearer token" });
   }
+
   next();
 }
 
-const transports = {};
+const transports = new Map();
 
 function createMcpServer() {
   const server = new McpServer({ name: "mcp-bearer-demo", version: "1.0.0" });
@@ -45,15 +51,21 @@ app.get("/sse", authMiddleware, async (req, res) => {
   console.log("New authenticated SSE connection from", req.ip);
   const transport = new SSEServerTransport("/message", res);
   const server = createMcpServer();
-  transports[transport.sessionId] = transport;
-  res.on("close", () => delete transports[transport.sessionId]);
+
+  transports.set(transport.sessionId, transport);
+  res.on("close", () => transports.delete(transport.sessionId));
+
   await server.connect(transport);
 });
 
 app.post("/message", authMiddleware, async (req, res) => {
   const sessionId = req.query.sessionId;
-  const transport = transports[sessionId];
-  if (!transport) return res.status(404).json({ error: "Session not found" });
+  const transport = transports.get(sessionId);
+
+  if (!transport) {
+    return res.status(404).json({ error: "Session not found" });
+  }
+
   await transport.handlePostMessage(req, res, req.body);
 });
 
@@ -61,5 +73,4 @@ app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`MCP Bearer server running on port ${PORT}`);
-  console.log(`Bearer token: ${BEARER_TOKEN}`);
 });
