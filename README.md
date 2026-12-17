@@ -1,47 +1,60 @@
-# Public No-Auth SSE MCP Server
+# Bearer-Authenticated MCP Server over SSE
 
-This deploys a public SSE MCP server using `supergateway` + the official
-`@modelcontextprotocol/server-everything` demo server. No authentication required.
+A small Node.js demonstration of an MCP server exposed through Server-Sent Events (SSE), with bearer-token authentication protecting the MCP transport endpoints.
 
-## Deploy to Railway (free, ~3 minutes)
+## Features
 
-### Step 1 — Upload this folder to GitHub
+The server registers three example MCP tools:
 
-1. Go to https://github.com/new
-2. Create a new **public** repository, name it `mcp-sse-server`
-3. Click "uploading an existing file"
-4. Drag and drop both files (`Dockerfile` and `railway.json`) into the page
-5. Click **Commit changes**
+| Tool | Input | Behavior |
+|---|---|---|
+| `echo` | `message: string` | Returns the supplied message |
+| `add` | `a: number, b: number` | Returns the sum |
+| `get_time` | none | Returns the current UTC timestamp |
 
-### Step 2 — Deploy on Railway
+It also exposes a basic `/health` endpoint for service health checks.
 
-1. Go to https://railway.app and sign up / log in (free)
-2. Click **New Project** → **Deploy from GitHub repo**
-3. Select your `mcp-sse-server` repo
-4. Railway auto-detects the Dockerfile and starts building
-5. Once deployed, go to your service → **Settings** → **Networking** → click **Generate Domain**
-6. Copy your public URL (looks like `https://mcp-sse-server-production.up.railway.app`)
+## Technology
 
-### Step 3 — Your SSE endpoint is ready
+- Node.js 20
+- Express
+- Model Context Protocol SDK
+- SSE transport
+- Zod input validation
+- Docker
 
-Use this config (replace the URL with yours):
+## Configuration
 
-```json
-{
-  "endpoint": "https://YOUR-APP.up.railway.app/sse",
-  "transport": "sse",
-  "auth_type": "none",
-  "is_active": true
-}
+Set a strong, unique bearer token in the deployment environment. The server exits at startup if `BEARER_TOKEN` is missing; it does not provide a built-in default credential.
+
+```bash
+BEARER_TOKEN="replace-with-a-long-random-secret"
+PORT=8080
 ```
 
-## What tools does this server expose?
+Do not commit real tokens or paste them into source code, logs, screenshots, or issue reports.
 
-The `server-everything` demo exposes these test tools:
-- `echo` — echoes back a message
-- `add` — adds two numbers
-- `longRunningOperation` — tests streaming
-- `sampleLLM` — sample LLM call
-- `getTinyImage` — returns a tiny image
+## Run locally
 
-Perfect for testing SSE connectivity.
+```bash
+npm install
+BEARER_TOKEN="replace-with-a-long-random-secret" npm start
+```
+
+If your local package scripts do not define a start command, run:
+
+```bash
+BEARER_TOKEN="replace-with-a-long-random-secret" node server.js
+```
+
+The Docker image uses Node.js 20 and listens on port 8080. Configure `BEARER_TOKEN` in the container/runtime environment before starting it.
+
+## Endpoint behavior
+
+- `GET /sse` — opens an authenticated SSE connection.
+- `POST /message?sessionId=...` — sends an authenticated MCP message for an active session.
+- `GET /health` — returns a basic health response and is intentionally not protected by bearer authentication.
+
+## Scope and limitations
+
+This is a compact demonstration project, not a production-ready MCP hosting platform. It keeps active transports in process memory, so sessions are not shared across multiple instances and are lost when the process restarts. Add production-grade lifecycle handling, rate limiting, observability, deployment secrets management, and horizontal-scaling support before using a similar design in production.
